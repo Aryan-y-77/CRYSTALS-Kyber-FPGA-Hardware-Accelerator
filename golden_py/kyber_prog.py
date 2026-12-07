@@ -288,7 +288,7 @@ def emit_rom(path):
     lines.append('        endcase')
     lines.append('    end')
     lines.append('endfunction')
-    with open(path, 'w') as f:
+    with open(path, 'w', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
     return addr
 

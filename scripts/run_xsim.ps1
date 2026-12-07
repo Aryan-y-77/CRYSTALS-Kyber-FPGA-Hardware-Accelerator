@@ -15,7 +15,7 @@ python golden_py\kyber_prog.py rtl\kyber_prog_rom.vh | Select-String "PROGRAM-LE
 
 New-Item -ItemType Directory -Force sim | Out-Null
 Set-Location tb
-$core = @("..\Barret-Reduction\reduc.v", "..\Butterfly.v", "..\rtl\basemul_unit.v", "..\rtl\poly_ram.v",
+$core = @("..\rtl\reduc.v", "..\rtl\Butterfly.v", "..\rtl\basemul_unit.v", "..\rtl\poly_ram.v",
           "..\rtl\poly_engine.v", "..\rtl\keccak_round.v", "..\rtl\keccak_sponge.v", "..\rtl\hash_unit.v",
           "..\rtl\poly_io.v", "..\rtl\kyber_core.v", "..\rtl\kyber_axi.v")
 
@@ -26,12 +26,12 @@ function Run-Tb($top, [string[]]$files, $pattern) {
     xsim $top -R | Select-String $pattern
 }
 
-Run-Tb tb_butterfly_golden @("..\Barret-Reduction\reduc.v", "..\Butterfly.v", "tb_butterfly_golden.v") "BUTTERFLY GOLDEN"
-Run-Tb tb_poly_engine @("..\Barret-Reduction\reduc.v", "..\Butterfly.v", "..\rtl\basemul_unit.v", "..\rtl\poly_ram.v", "..\rtl\poly_engine.v", "tb_poly_engine.v") "PASS|FAIL|POLY ENGINE"
+Run-Tb tb_butterfly_golden @("..\rtl\reduc.v", "..\rtl\Butterfly.v", "tb_butterfly_golden.v") "BUTTERFLY GOLDEN"
+Run-Tb tb_poly_engine @("..\rtl\reduc.v", "..\rtl\Butterfly.v", "..\rtl\basemul_unit.v", "..\rtl\poly_ram.v", "..\rtl\poly_engine.v", "tb_poly_engine.v") "PASS|FAIL|POLY ENGINE"
 Run-Tb tb_keccak_sponge @("..\rtl\keccak_round.v", "..\rtl\keccak_sponge.v", "tb_keccak_sponge.v") "KECCAK SPONGE|FAIL"
 Run-Tb tb_kyber_core ($core + "tb_kyber_core.v") "KAT |KYBER CORE"
 Run-Tb tb_kyber_axi ($core + "tb_kyber_axi.v") "KeyGen|Encaps|Decaps|KYBER AXI|FAIL"
 if ($Full) {
-    Run-Tb tb_reduc_exhaustive @("..\Barret-Reduction\reduc.v", "tb_reduc_exhaustive.v") "REDUC EXHAUSTIVE|FAIL"
+    Run-Tb tb_reduc_exhaustive @("..\rtl\reduc.v", "tb_reduc_exhaustive.v") "REDUC EXHAUSTIVE|FAIL"
 }
 Set-Location $root

@@ -1,10 +1,10 @@
 // tb_butterfly_golden.v -- butterfly_ntt vs Python golden vectors.
 // Streams one butterfly per cycle (full throughput) and checks every output
-// arrives exactly 3 cycles later with the golden value.
+// arrives exactly 4 cycles later with the golden value.
 `timescale 1ns / 1ps
 module tb_butterfly_golden;
     localparam integer NV  = 4000;
-    localparam integer LAT = 3;
+    localparam integer LAT = 4;
     localparam [9:0] OP_NTT  = 10'b11_0000_0000;
     localparam [9:0] OP_INTT = 10'b00_0111_0000;
 

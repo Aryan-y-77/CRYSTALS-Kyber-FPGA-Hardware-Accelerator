@@ -14,12 +14,7 @@ if {$bp ne ""} { set_property board_part $bp [current_project] } else {
     puts "WARNING: ZedBoard board files not found; PS7 presets will be generic"
 }
 
-add_files [list \
-    $root/Barret-Reduction/reduc.v $root/Butterfly.v \
-    $root/rtl/basemul_unit.v $root/rtl/poly_ram.v $root/rtl/poly_engine.v \
-    $root/rtl/keccak_round.v $root/rtl/keccak_sponge.v $root/rtl/hash_unit.v \
-    $root/rtl/poly_io.v $root/rtl/kyber_core.v $root/rtl/kyber_axi.v \
-    $root/rtl/kyber_zetas.vh $root/rtl/kyber_prog_rom.vh]
+add_files [concat [glob $root/rtl/*.v] [glob $root/rtl/*.vh]]
 set_property include_dirs [list $root/rtl] [current_fileset]
 set_property file_type {Verilog Header} [get_files *.vh]
 update_compile_order -fileset sources_1

@@ -6,12 +6,12 @@
 //
 // WHAT CHANGED IN STEP 4 (integration)
 //   * The old version assumed reduc.v was combinational. The real reduc.v
-//     registers its output (1 cycle), so 64/67 checks failed. This version is
-//     a fixed 3-stage pipeline built around the real reduc.v:
-//        stage 0 : operand prep + 12x12 multiply      -> product register
-//        stage 1 : reduc.v (its own output register)  -> res
-//        stage 2 : modular add / sub                  -> coeff_U / coeff_T
-//     out_valid follows in_valid exactly LATENCY = 3 cycles later.
+//     registers its output, so 64/67 checks failed. This version is a fixed
+//     4-stage pipeline built around reduc.v (STAGES = 2 for 100 MHz timing):
+//        stage 0   : operand prep + 12x12 multiply      -> product register
+//        stage 1-2 : reduc.v, 2 internal register stages -> res
+//        stage 3   : modular add / sub                  -> coeff_U / coeff_T
+//     out_valid follows in_valid exactly LATENCY = 4 cycles later.
 //     One new butterfly can be issued EVERY cycle (fully pipelined).
 //   * No back-pressure: the integrated NTT sequencer uses a fixed schedule
 //     and never stalls, so out_ready is ignored (kept for port compatibility).
@@ -90,22 +90,24 @@ module butterfly_ntt (
         end
     end
 
-    // ---------------- stage 1 : Barrett reduction (reduc.v registers once)
+    // ---------------- stage 1-2 : Barrett reduction (2 register stages)
     wire [11:0] red_res, red_quo;
     wire        red_v;
-    reduc u_reduc (
+    reduc #(.STAGES(2)) u_reduc (
         .clk(clk), .rst(rst), .in_valid(1'b1), .prod(prod_s1),
         .out_valid(red_v), .res(red_res), .quo(red_quo), .in_ready()
     );
 
-    reg  [11:0] a_s2;
-    reg  [1:0]  mode_s2;
-    reg         v_s2;
+    reg  [11:0] a_s1b, a_s2;
+    reg  [1:0]  mode_s1b, mode_s2;
+    reg         v_s1b, v_s2;
     always @(posedge clk) begin
         if (rst) begin
+            v_s1b <= 1'b0; a_s1b <= 12'd0; mode_s1b <= 2'b00;
             v_s2 <= 1'b0; a_s2 <= 12'd0; mode_s2 <= 2'b00;
         end else begin
-            v_s2 <= v_s1; a_s2 <= a_s1; mode_s2 <= mode_s1;
+            v_s1b <= v_s1;  a_s1b <= a_s1;  mode_s1b <= mode_s1;
+            v_s2  <= v_s1b; a_s2  <= a_s1b; mode_s2  <= mode_s1b;
         end
     end
 

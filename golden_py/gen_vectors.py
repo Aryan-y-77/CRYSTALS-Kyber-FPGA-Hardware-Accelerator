@@ -62,7 +62,7 @@ def engine_vectors(seed=11):
 
 
 def write(name, lines):
-    with open(os.path.join(OUT, name), 'w') as f:
+    with open(os.path.join(OUT, name), 'w', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
 
 
@@ -80,7 +80,7 @@ def emit_zetas(path):
     for k in range(128):
         lines.append("            7'd%-3d: zeta_rom = 12'd%d;" % (k, ky.ZETAS[k]))
     lines += ["            default: zeta_rom = 12'd0;", '        endcase', '    end', 'endfunction']
-    with open(path, 'w') as f:
+    with open(path, 'w', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
 
 
@@ -110,7 +110,7 @@ def sponge_vectors(path, seed=5):
             outs = [int.from_bytes(out[4 * i:4 * i + 4], 'little') for i in range(nout)]
             cases.append('%d %d %d %d %s %s' % (mode, nw, nb, nout,
                          ' '.join('%08x' % w for w in words), ' '.join('%08x' % w for w in outs)))
-    with open(path, 'w') as f:
+    with open(path, 'w', newline='\n') as f:
         f.write('%d\n' % len(cases) + '\n'.join(cases) + '\n')
 
 
@@ -134,7 +134,7 @@ def kat_vectors(path, counts):
         lines.append('%d' % c)
         for b in (d, z, m0, v['pk'], v['sk'], v['ct'], v['ss'], ss_rej):
             lines.append(words(b))
-    with open(path, 'w') as f:
+    with open(path, 'w', newline='\n') as f:
         f.write('\n'.join(lines) + '\n')
 
 

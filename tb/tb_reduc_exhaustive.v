@@ -2,6 +2,7 @@
 // (11,075,585 inputs), one per cycle, res and quo vs simulator % and /.
 `timescale 1ns / 1ps
 module tb_reduc_exhaustive;
+    parameter integer STAGES = 2;
     localparam integer MAXP = 3328 * 3328;
     reg clk = 0, rst = 1;
     always #5 clk = ~clk;
@@ -9,7 +10,7 @@ module tb_reduc_exhaustive;
     reg         iv;
     wire        ov;
     wire [11:0] res, quo;
-    reduc dut (.clk(clk), .rst(rst), .in_valid(iv), .prod(prod),
+    reduc #(.STAGES(STAGES)) dut (.clk(clk), .rst(rst), .in_valid(iv), .prod(prod),
                .out_valid(ov), .res(res), .quo(quo), .in_ready());
 
     integer p, exp_p, errors;
@@ -20,9 +21,9 @@ module tb_reduc_exhaustive;
             @(negedge clk); iv = 1; prod = p;
         end
         @(negedge clk); iv = 0;
-        @(negedge clk);
+        repeat (3) @(negedge clk);          // drain (latency 1 or 2)
         if (exp_p != MAXP + 1) begin $display("FAIL: saw %0d outputs", exp_p); errors = errors + 1; end
-        if (errors == 0) $display("REDUC EXHAUSTIVE: PASS (%0d products, res and quo exact)", exp_p);
+        if (errors == 0) $display("REDUC EXHAUSTIVE: PASS (%0d products, res and quo exact, STAGES=%0d)", exp_p, STAGES);
         else             $display("REDUC EXHAUSTIVE: FAIL (%0d errors)", errors);
         $finish;
     end

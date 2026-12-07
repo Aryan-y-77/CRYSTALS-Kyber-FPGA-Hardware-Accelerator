@@ -10,11 +10,7 @@ set part  xc7z020clg484-1
 set period 10.000 ;# 100 MHz; try 6.2 (161 MHz, paper) once this closes
 file mkdir $out
 
-set srcs [list \
-    $root/Barret-Reduction/reduc.v $root/Butterfly.v \
-    $root/rtl/basemul_unit.v $root/rtl/poly_ram.v $root/rtl/poly_engine.v \
-    $root/rtl/keccak_round.v $root/rtl/keccak_sponge.v $root/rtl/hash_unit.v \
-    $root/rtl/poly_io.v $root/rtl/kyber_core.v $root/rtl/kyber_axi.v]
+set srcs [lsort [glob $root/rtl/*.v]]
 read_verilog $srcs
 
 set xdc [file join $out clk.xdc]

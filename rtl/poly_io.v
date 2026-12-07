@@ -80,13 +80,13 @@ module poly_io (
 
     // ================= PACK path
     reg  [7:0]  p_rw;          // poly words read
-    reg         p_v1, p_v2, p_v3;  // valids: read data, reduc input, compressed pair
+    reg         p_v1, p_v2, p_v2b, p_v3;  // valids: read data, reduc input, (reduc stage), compressed pair
     reg  [11:0] p_x0, p_x1;    // raw coefficients (stage after read)
     reg  [23:0] p_prod0, p_prod1;
     wire [11:0] q0, q1;
-    reduc u_rq0 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p_prod0), .out_valid(), .res(), .quo(q0), .in_ready());
-    reduc u_rq1 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p_prod1), .out_valid(), .res(), .quo(q1), .in_ready());
-    reg  [11:0] p_r0, p_r1;    // raw value delayed to match reduc (d = 12 path)
+    reduc #(.STAGES(2)) u_rq0 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p_prod0), .out_valid(), .res(), .quo(q0), .in_ready());
+    reduc #(.STAGES(2)) u_rq1 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p_prod1), .out_valid(), .res(), .quo(q1), .in_ready());
+    reg  [11:0] p_r0a, p_r1a, p_r0, p_r1;  // raw value delayed to match reduc (d = 12 path)
     reg  [9:0]  p_ow;          // output words emitted
     reg         c_v;           // compare pending
     reg  [31:0] c_word;
@@ -109,7 +109,7 @@ module poly_io (
     always @(posedge clk) begin
         if (rst) begin
             busy <= 1'b0; done <= 1'b0; mismatch <= 1'b0; iob_we <= 1'b0; rf_we <= 1'b0;
-            pw_en <= 1'b0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v3 <= 1'b0; c_v <= 1'b0; u_pend <= 1'b0;
+            pw_en <= 1'b0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v2b <= 1'b0; p_v3 <= 1'b0; c_v <= 1'b0; u_pend <= 1'b0;
         end else begin
             done <= 1'b0; mismatch <= 1'b0; iob_we <= 1'b0; rf_we <= 1'b0; pw_en <= 1'b0;
             if (start && !busy) begin
@@ -118,7 +118,7 @@ module poly_io (
                 d <= (kind == K_M2P || kind == K_P2M) ? 4'd1 :
                      (dsel == 2'd0) ? 4'd12 : (dsel == 2'd1) ? 4'd10 : 4'd4;
                 bb <= 64'd0; bc <= 7'd0; u_issue <= 10'd0; u_pend <= 1'b0; u_w <= 8'd0;
-                p_rw <= 8'd0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v3 <= 1'b0; p_ow <= 10'd0; c_v <= 1'b0;
+                p_rw <= 8'd0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v2b <= 1'b0; p_v3 <= 1'b0; p_ow <= 10'd0; c_v <= 1'b0;
             end else if (busy && unpack) begin
                 // ---- issue / receive input words
                 u_pend <= u_can;
@@ -151,9 +151,11 @@ module poly_io (
                     p_prod1 <= ({12'd0, pr_data[23:12]} << d) + 24'd1664;
                     p_x0 <= pr_data[11:0]; p_x1 <= pr_data[23:12];
                 end
-                p_v2 <= p_v1;
-                p_v3 <= p_v2;
-                p_r0 <= p_x0; p_r1 <= p_x1;
+                p_v2  <= p_v1;
+                p_v2b <= p_v2;
+                p_v3  <= p_v2b;
+                p_r0a <= p_x0; p_r1a <= p_x1;
+                p_r0  <= p_r0a; p_r1 <= p_r1a;
                 if (p_v3) begin
                     if (p_bc >= 7'd32) begin
                         bb <= p_new >> 32; bc <= p_bc - 7'd32; p_ow <= p_ow + 10'd1;
@@ -170,7 +172,7 @@ module poly_io (
                 end
                 c_v <= (p_v3 && p_bc >= 7'd32 && cm);
                 if (c_v && (iob_rd != c_word)) mismatch <= 1'b1;
-                if (p_ow == {d, 3'b000} && !c_v && !p_v1 && !p_v2 && !p_v3 && !iob_we && !rf_we) begin
+                if (p_ow == {d, 3'b000} && !c_v && !p_v1 && !p_v2 && !p_v2b && !p_v3 && !iob_we && !rf_we) begin
                     busy <= 1'b0; done <= 1'b1;
                 end
             end

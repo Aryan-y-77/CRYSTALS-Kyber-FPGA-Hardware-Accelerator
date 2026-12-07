@@ -3,7 +3,8 @@
 // optional accumulate, Karatsuba form (Xing & Li 2021, Eq. 10/11):
 //   m0 = a0*b0   m1 = a1*b1   m2 = (a0+a1)*(b0+b1)   m3 = m1*zeta
 //   r0 = m0 + m3 (+acc0)      r1 = m2 - m0 - m1 (+acc1)
-// Fully pipelined: one pair per cycle, LATENCY = 5, uses 4 reduc.v instances.
+// Fully pipelined: one pair per cycle, LATENCY = 7, uses 4 reduc.v instances
+// (STAGES = 2 each, for 100 MHz timing).
 // Deviation from the paper: the paper time-shares the two butterfly
 // multipliers (PWM0/PWM1); this unit uses its own 4 multipliers so the
 // schedule stays simple. Result is identical.
@@ -46,17 +47,19 @@ module basemul_unit #(
         v1  <= rst ? 1'b0 : in_valid;
     end
 
-    // ---- stage 1 -> 2 : reduce m0, m1, m2 (reduc registers)
+    // ---- stage 1 -> 2 : reduce m0, m1, m2 (2 register stages)
     wire [11:0] m0, m1, m2;
-    reduc u_r0 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p0), .out_valid(), .res(m0), .quo(), .in_ready());
-    reduc u_r1 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p1), .out_valid(), .res(m1), .quo(), .in_ready());
-    reduc u_r2 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p2), .out_valid(), .res(m2), .quo(), .in_ready());
-    reg [11:0] z2, c02, c12;
-    reg [TW-1:0] tg2;
-    reg v2;
+    reduc #(.STAGES(2)) u_r0 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p0), .out_valid(), .res(m0), .quo(), .in_ready());
+    reduc #(.STAGES(2)) u_r1 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p1), .out_valid(), .res(m1), .quo(), .in_ready());
+    reduc #(.STAGES(2)) u_r2 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p2), .out_valid(), .res(m2), .quo(), .in_ready());
+    reg [11:0] z1b, c01b, c11b, z2, c02, c12;
+    reg [TW-1:0] tg1b, tg2;
+    reg v1b, v2;
     always @(posedge clk) begin
-        z2 <= z1; c02 <= c01; c12 <= c11; tg2 <= tg1;
-        v2 <= rst ? 1'b0 : v1;
+        z1b <= z1; c01b <= c01; c11b <= c11; tg1b <= tg1;
+        v1b <= rst ? 1'b0 : v1;
+        z2 <= z1b; c02 <= c01b; c12 <= c11b; tg2 <= tg1b;
+        v2 <= rst ? 1'b0 : v1b;
     end
 
     // ---- stage 2 -> 3 : m3 product, partial sums
@@ -72,15 +75,17 @@ module basemul_unit #(
         v3 <= rst ? 1'b0 : v2;
     end
 
-    // ---- stage 3 -> 4 : reduce m3
+    // ---- stage 3 -> 4 : reduce m3 (2 register stages)
     wire [11:0] m3;
-    reduc u_r3 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p3), .out_valid(), .res(m3), .quo(), .in_ready());
-    reg [11:0] m0_4, h1_4, c04, c14;
-    reg [TW-1:0] tg4;
-    reg v4;
+    reduc #(.STAGES(2)) u_r3 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p3), .out_valid(), .res(m3), .quo(), .in_ready());
+    reg [11:0] m0_3b, h1_3b, c03b, c13b, m0_4, h1_4, c04, c14;
+    reg [TW-1:0] tg3b, tg4;
+    reg v3b, v4;
     always @(posedge clk) begin
-        m0_4 <= m0_3; h1_4 <= h1_3; c04 <= c03; c14 <= c13; tg4 <= tg3;
-        v4 <= rst ? 1'b0 : v3;
+        m0_3b <= m0_3; h1_3b <= h1_3; c03b <= c03; c13b <= c13; tg3b <= tg3;
+        v3b <= rst ? 1'b0 : v3;
+        m0_4 <= m0_3b; h1_4 <= h1_3b; c04 <= c03b; c14 <= c13b; tg4 <= tg3b;
+        v4 <= rst ? 1'b0 : v3b;
     end
 
     // ---- stage 4 -> 5 : final adds + accumulate
