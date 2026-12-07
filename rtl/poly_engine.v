@@ -37,7 +37,7 @@ module poly_engine (
     localparam [11:0] Q = 12'd3329;
     localparam [9:0] BF_NTT  = 10'b11_0000_0000;
     localparam [9:0] BF_INTT = 10'b00_0111_0000;
-    localparam integer BF_LAT = 4, BM_LAT = 7;   // reduc.v STAGES = 2
+    localparam integer BF_LAT = 6, BM_LAT = 8;   // incl. input-prep stage + reduc STAGES = 2
     localparam integer LAYER_CYC = 64 + 2 + BF_LAT + 1;   // issue + rd + opreg + bf + 1
 
     // ------------------------------------------------------------ control regs
@@ -94,9 +94,9 @@ module poly_engine (
     reg        t1_v, t1_xb;  reg [9:0] t1_ax, t1_ay;  reg [11:0] t1_tw;
     reg        t2_v, t2_xb;  reg [9:0] t2_ax, t2_ay;  reg [11:0] t2_tw;
     reg [23:0] t2_x, t2_y;
-    reg        t3_v, t4_v, t5_v, t6_v;
-    reg        t3_xb, t4_xb, t5_xb, t6_xb;
-    reg [9:0]  t3_ax, t4_ax, t5_ax, t6_ax, t3_ay, t4_ay, t5_ay, t6_ay;
+    reg        t3_v, t4_v, t5_v, t6_v, t7_v, t8_v;
+    reg        t3_xb, t4_xb, t5_xb, t6_xb, t7_xb, t8_xb;
+    reg [9:0]  t3_ax, t4_ax, t5_ax, t6_ax, t7_ax, t8_ax, t3_ay, t4_ay, t5_ay, t6_ay, t7_ay, t8_ay;
 
     // group pipeline
     reg        c1_v;  reg [1:0] c1_ph;  reg [5:0] c1_g;      // read issued last cycle
@@ -133,8 +133,8 @@ module poly_engine (
         .out_valid(bmo_v), .r0(bmo_r0), .r1(bmo_r1), .tag_out(bmo_tag));
 
     // add/sub tag delay line (matches butterfly latency)
-    reg [10:0] as_tag1, as_tag2, as_tag3, as_tag4;
-    reg        as_v1, as_v2, as_v3, as_v4;
+    reg [10:0] as_tag1, as_tag2, as_tag3, as_tag4, as_tag5, as_tag6;
+    reg        as_v1, as_v2, as_v3, as_v4, as_v5, as_v6;
 
     // launch-word selection (combinational)
     reg         lw_bank;
@@ -153,9 +153,9 @@ module poly_engine (
     always @(posedge clk) begin
         if (rst) begin
             busy <= 1'b0; done <= 1'b0; cyc <= 10'd0; layer <= 3'd0;
-            t1_v <= 1'b0; t2_v <= 1'b0; t3_v <= 1'b0; t4_v <= 1'b0; t5_v <= 1'b0; t6_v <= 1'b0;
+            t1_v <= 1'b0; t2_v <= 1'b0; t3_v <= 1'b0; t4_v <= 1'b0; t5_v <= 1'b0; t6_v <= 1'b0; t7_v <= 1'b0; t8_v <= 1'b0;
             c1_v <= 1'b0; lb_v <= 1'b0; lb_vd <= 1'b0; gi <= 7'd0; ph <= 2'd0;
-            as_v1 <= 1'b0; as_v2 <= 1'b0; as_v3 <= 1'b0; as_v4 <= 1'b0;
+            as_v1 <= 1'b0; as_v2 <= 1'b0; as_v3 <= 1'b0; as_v4 <= 1'b0; as_v5 <= 1'b0; as_v6 <= 1'b0;
         end else begin
             done <= 1'b0;
             if (start && !busy) begin
@@ -187,6 +187,8 @@ module poly_engine (
             t4_v <= t3_v; t4_xb <= t3_xb; t4_ax <= t3_ax; t4_ay <= t3_ay;
             t5_v <= t4_v; t5_xb <= t4_xb; t5_ax <= t4_ax; t5_ay <= t4_ay;
             t6_v <= t5_v; t6_xb <= t5_xb; t6_ax <= t5_ax; t6_ay <= t5_ay;
+            t7_v <= t6_v; t7_xb <= t6_xb; t7_ax <= t6_ax; t7_ay <= t6_ay;
+            t8_v <= t7_v; t8_xb <= t7_xb; t8_ax <= t7_ax; t8_ay <= t7_ay;
 
             // ---- group: read-phase counters
             if (grp_issue) begin
@@ -216,6 +218,8 @@ module poly_engine (
             as_v2 <= as_v1; as_tag2 <= as_tag1;
             as_v3 <= as_v2; as_tag3 <= as_tag2;
             as_v4 <= as_v3; as_tag4 <= as_tag3;
+            as_v5 <= as_v4; as_tag5 <= as_tag4;
+            as_v6 <= as_v5; as_tag6 <= as_tag5;
         end
     end
 
@@ -248,12 +252,12 @@ module poly_engine (
     always @(*) begin
         we0 = 1'b0; we1 = 1'b0; wa0 = 10'd0; wa1 = 10'd0; wd0 = 24'd0; wd1 = 24'd0;
         if (is_tf) begin
-            if (t6_v) begin
+            if (t8_v) begin
                 we0 = 1'b1; we1 = 1'b1;
-                wa0 = t6_xb ? t6_ay : t6_ax;
-                wa1 = t6_xb ? t6_ax : t6_ay;
-                wd0 = t6_xb ? {T1, T0} : {U1, U0};
-                wd1 = t6_xb ? {U1, U0} : {T1, T0};
+                wa0 = t8_xb ? t8_ay : t8_ax;
+                wa1 = t8_xb ? t8_ax : t8_ay;
+                wd0 = t8_xb ? {T1, T0} : {U1, U0};
+                wd1 = t8_xb ? {U1, U0} : {T1, T0};
             end
         end else if (is_bmac) begin
             if (bmo_v) begin
@@ -261,10 +265,10 @@ module poly_engine (
                 else             begin we0 = 1'b1; wa0 = bmo_tag[9:0]; wd0 = {bmo_r1, bmo_r0}; end
             end
         end else begin
-            if (as_v4) begin
-                if (as_tag4[10]) begin we1 = 1'b1; wa1 = as_tag4[9:0];
+            if (as_v6) begin
+                if (as_tag6[10]) begin we1 = 1'b1; wa1 = as_tag6[9:0];
                     wd1 = (op_r == OP_ADD) ? {U1, U0} : {T1, T0}; end
-                else begin we0 = 1'b1; wa0 = as_tag4[9:0];
+                else begin we0 = 1'b1; wa0 = as_tag6[9:0];
                     wd0 = (op_r == OP_ADD) ? {U1, U0} : {T1, T0}; end
             end
         end

@@ -77,10 +77,14 @@ module poly_io (
         end
     endfunction
     reg [31:0] u_rf_hold;
+    reg        x_v;            // extracted pair waiting for decompress (timing stage)
+    reg [11:0] x0_r, x1_r;
+    reg [6:0]  xw_r;
 
     // ================= PACK path
     reg  [7:0]  p_rw;          // poly words read
-    reg         p_v1, p_v2, p_v2b, p_v3;  // valids: read data, reduc input, (reduc stage), compressed pair
+    reg         p_v1, p_v2, p_v2b, p_v3, p_v4;  // valids: read data, reduc in, reduc stage, compressed pair, packed pair
+    reg  [23:0] p_pair;        // (y1 << d) | y0, registered (timing)
     reg  [11:0] p_x0, p_x1;    // raw coefficients (stage after read)
     reg  [23:0] p_prod0, p_prod1;
     wire [11:0] q0, q1;
@@ -92,7 +96,7 @@ module poly_io (
     reg  [31:0] c_word;
     wire [11:0] y0 = (d == 4'd12) ? p_r0 : (q0 & u_mask);
     wire [11:0] y1 = (d == 4'd12) ? p_r1 : (q1 & u_mask);
-    wire [63:0] p_new = bb | ({40'd0, ((y1 << d) | {12'd0, y0})} << bc);
+    wire [63:0] p_new = bb | ({40'd0, p_pair} << bc);
     wire [6:0]  p_bc  = bc + {2'd0, d2};
 
     always @(*) begin
@@ -101,7 +105,7 @@ module poly_io (
         pr_en  = 1'b0; pr_bank = ^p_rw[6:0]; pr_addr = {sl, p_rw[6:1]};
         if (u_can && !from_rf) iob_re = 1'b1;
         if (busy && !unpack && p_rw != 8'd128) pr_en = 1'b1;
-        if (busy && !unpack && cm && p_v3 && p_bc >= 7'd32) begin
+        if (busy && !unpack && cm && p_v4 && p_bc >= 7'd32) begin
             iob_re = 1'b1; iob_ra = a0 + p_ow;           // fetch stored word to compare
         end
     end
@@ -109,7 +113,7 @@ module poly_io (
     always @(posedge clk) begin
         if (rst) begin
             busy <= 1'b0; done <= 1'b0; mismatch <= 1'b0; iob_we <= 1'b0; rf_we <= 1'b0;
-            pw_en <= 1'b0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v2b <= 1'b0; p_v3 <= 1'b0; c_v <= 1'b0; u_pend <= 1'b0;
+            pw_en <= 1'b0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v2b <= 1'b0; p_v3 <= 1'b0; p_v4 <= 1'b0; c_v <= 1'b0; u_pend <= 1'b0;
         end else begin
             done <= 1'b0; mismatch <= 1'b0; iob_we <= 1'b0; rf_we <= 1'b0; pw_en <= 1'b0;
             if (start && !busy) begin
@@ -117,8 +121,8 @@ module poly_io (
                 rs <= rsel;
                 d <= (kind == K_M2P || kind == K_P2M) ? 4'd1 :
                      (dsel == 2'd0) ? 4'd12 : (dsel == 2'd1) ? 4'd10 : 4'd4;
-                bb <= 64'd0; bc <= 7'd0; u_issue <= 10'd0; u_pend <= 1'b0; u_w <= 8'd0;
-                p_rw <= 8'd0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v2b <= 1'b0; p_v3 <= 1'b0; p_ow <= 10'd0; c_v <= 1'b0;
+                bb <= 64'd0; bc <= 7'd0; u_issue <= 10'd0; u_pend <= 1'b0; u_w <= 8'd0; x_v <= 1'b0;
+                p_rw <= 8'd0; p_v1 <= 1'b0; p_v2 <= 1'b0; p_v2b <= 1'b0; p_v3 <= 1'b0; p_v4 <= 1'b0; p_ow <= 10'd0; c_v <= 1'b0;
             end else if (busy && unpack) begin
                 // ---- issue / receive input words
                 u_pend <= u_can;
@@ -136,12 +140,16 @@ module poly_io (
                     end
                     bb <= nb_; bc <= nc_;
                 end
+                x_v <= u_take;
                 if (u_take) begin
-                    pw_en <= 1'b1; pw_bank <= ^u_w[6:0]; pw_addr <= {sl, u_w[6:1]};
-                    pw_data <= {decomp(x1, d), decomp(x0, d)};
+                    x0_r <= x0; x1_r <= x1; xw_r <= u_w[6:0];
                     u_w <= u_w + 8'd1;
                 end
-                if (u_w == 8'd128) begin busy <= 1'b0; done <= 1'b1; end
+                if (x_v) begin
+                    pw_en <= 1'b1; pw_bank <= ^xw_r; pw_addr <= {sl, xw_r[6:1]};
+                    pw_data <= {decomp(x1_r, d), decomp(x0_r, d)};
+                end
+                if (u_w == 8'd128 && !x_v) begin busy <= 1'b0; done <= 1'b1; end
             end else if (busy) begin
                 // ---- PACK: read -> (compress) -> shift register -> emit
                 if (pr_en) p_rw <= p_rw + 8'd1;
@@ -154,9 +162,11 @@ module poly_io (
                 p_v2  <= p_v1;
                 p_v2b <= p_v2;
                 p_v3  <= p_v2b;
+                p_v4  <= p_v3;
+                p_pair <= {12'd0, y1} << d | {12'd0, y0};
                 p_r0a <= p_x0; p_r1a <= p_x1;
                 p_r0  <= p_r0a; p_r1 <= p_r1a;
-                if (p_v3) begin
+                if (p_v4) begin
                     if (p_bc >= 7'd32) begin
                         bb <= p_new >> 32; bc <= p_bc - 7'd32; p_ow <= p_ow + 10'd1;
                         if (cm) begin
@@ -170,9 +180,9 @@ module poly_io (
                         bb <= p_new; bc <= p_bc;
                     end
                 end
-                c_v <= (p_v3 && p_bc >= 7'd32 && cm);
+                c_v <= (p_v4 && p_bc >= 7'd32 && cm);
                 if (c_v && (iob_rd != c_word)) mismatch <= 1'b1;
-                if (p_ow == {d, 3'b000} && !c_v && !p_v1 && !p_v2 && !p_v2b && !p_v3 && !iob_we && !rf_we) begin
+                if (p_ow == {d, 3'b000} && !c_v && !p_v1 && !p_v2 && !p_v2b && !p_v3 && !p_v4 && !iob_we && !rf_we) begin
                     busy <= 1'b0; done <= 1'b1;
                 end
             end

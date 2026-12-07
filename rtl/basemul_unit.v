@@ -3,7 +3,7 @@
 // optional accumulate, Karatsuba form (Xing & Li 2021, Eq. 10/11):
 //   m0 = a0*b0   m1 = a1*b1   m2 = (a0+a1)*(b0+b1)   m3 = m1*zeta
 //   r0 = m0 + m3 (+acc0)      r1 = m2 - m0 - m1 (+acc1)
-// Fully pipelined: one pair per cycle, LATENCY = 7, uses 4 reduc.v instances
+// Fully pipelined: one pair per cycle, LATENCY = 8, uses 4 reduc.v instances
 // (STAGES = 2 each, for 100 MHz timing).
 // Deviation from the paper: the paper time-shares the two butterfly
 // multipliers (PWM0/PWM1); this unit uses its own 4 multipliers so the
@@ -31,20 +31,34 @@ module basemul_unit #(
         begin msub = (a >= b) ? (a - b) : (a + Q - b); end
     endfunction
 
+    // ---- stage P : register operands and the Karatsuba sums (timing)
+    reg [11:0] a0p, a1p, b0p, b1p, sap, sbp, zp, c0p, c1p;
+    reg [TW-1:0] tgp;
+    reg vp;
+    always @(posedge clk) begin
+        a0p <= a0; a1p <= a1; b0p <= b0; b1p <= b1;
+        sap <= madd(a0, a1); sbp <= madd(b0, b1);
+        zp  <= zeta;
+        c0p <= acc_en ? acc0 : 12'd0;
+        c1p <= acc_en ? acc1 : 12'd0;
+        tgp <= tag_in;
+        vp  <= rst ? 1'b0 : in_valid;
+    end
+
     // ---- stage 0 -> 1 : three products
     reg [23:0] p0, p1, p2;
     reg [11:0] z1, c01, c11;
     reg [TW-1:0] tg1;
     reg v1;
     always @(posedge clk) begin
-        p0 <= a0 * b0;
-        p1 <= a1 * b1;
-        p2 <= madd(a0, a1) * madd(b0, b1);
-        z1 <= zeta;
-        c01 <= acc_en ? acc0 : 12'd0;
-        c11 <= acc_en ? acc1 : 12'd0;
-        tg1 <= tag_in;
-        v1  <= rst ? 1'b0 : in_valid;
+        p0 <= a0p * b0p;
+        p1 <= a1p * b1p;
+        p2 <= sap * sbp;
+        z1 <= zp;
+        c01 <= c0p;
+        c11 <= c1p;
+        tg1 <= tgp;
+        v1  <= rst ? 1'b0 : vp;
     end
 
     // ---- stage 1 -> 2 : reduce m0, m1, m2 (2 register stages)

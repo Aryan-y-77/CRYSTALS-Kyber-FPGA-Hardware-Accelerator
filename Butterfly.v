@@ -7,11 +7,13 @@
 // WHAT CHANGED IN STEP 4 (integration)
 //   * The old version assumed reduc.v was combinational. The real reduc.v
 //     registers its output, so 64/67 checks failed. This version is a fixed
-//     4-stage pipeline built around reduc.v (STAGES = 2 for 100 MHz timing):
-//        stage 0   : operand prep + 12x12 multiply      -> product register
+//     6-stage pipeline built around reduc.v (STAGES = 2), for 100 MHz:
+//        stage I   : input registers (cuts the sequencer's mux path)
+//        stage P   : operand prep (INTT (u-t)/2, (u+t)/2)  -> prep registers
+//        stage 0   : 12x12 multiply                      -> product register
 //        stage 1-2 : reduc.v, 2 internal register stages -> res
-//        stage 3   : modular add / sub                  -> coeff_U / coeff_T
-//     out_valid follows in_valid exactly LATENCY = 4 cycles later.
+//        stage 3   : modular add / sub                   -> coeff_U / coeff_T
+//     out_valid follows in_valid exactly LATENCY = 6 cycles later.
 //     One new butterfly can be issued EVERY cycle (fully pipelined).
 //   * No back-pressure: the integrated NTT sequencer uses a fixed schedule
 //     and never stalls, so out_ready is ignored (kept for port compatibility).
@@ -69,10 +71,37 @@ module butterfly_ntt (
         end
     endfunction
 
-    // ---------------- stage 0 : operand prep + multiply
-    wire is_ntt  = (op_sel == OP_NTT);
-    wire is_intt = (op_sel == OP_INTT);
-    wire [11:0] mul_in = is_intt ? mod_half(mod_sub(coeff_u, coeff_t)) : coeff_t;
+    // ---------------- stage P : operand prep (registered, keeps the
+    // add/sub/halve carry chains out of the multiplier's input path)
+    // ---------------- stage I : input registers
+    reg  [11:0] u_i, t_i, tw_i;
+    reg         ntt_i, intt_i, v_i;
+    always @(posedge clk) begin
+        if (rst) begin
+            v_i <= 1'b0; u_i <= 12'd0; t_i <= 12'd0; tw_i <= 12'd0; ntt_i <= 1'b0; intt_i <= 1'b0;
+        end else begin
+            v_i <= in_valid; u_i <= coeff_u; t_i <= coeff_t; tw_i <= twiddle_factor;
+            ntt_i <= (op_sel == OP_NTT); intt_i <= (op_sel == OP_INTT);
+        end
+    end
+    wire is_ntt  = ntt_i;
+    wire is_intt = intt_i;
+    reg  [11:0] mul_in, a_pre, tw_p;
+    reg  [1:0]  mode_p;
+    reg         v_p;
+    always @(posedge clk) begin
+        if (rst) begin
+            v_p <= 1'b0; mul_in <= 12'd0; a_pre <= 12'd0; tw_p <= 12'd0; mode_p <= 2'b00;
+        end else begin
+            v_p    <= v_i;
+            mul_in <= is_intt ? mod_half(mod_sub(u_i, t_i)) : t_i;
+            a_pre  <= is_intt ? mod_half(mod_add(u_i, t_i)) : u_i;
+            tw_p   <= tw_i;
+            mode_p <= {is_intt, is_ntt};
+        end
+    end
+
+    // ---------------- stage 0 : multiply
 
     reg  [23:0] prod_s1;
     reg  [11:0] a_s1;          // NTT: u          INTT: (u+t)/2
@@ -83,10 +112,10 @@ module butterfly_ntt (
         if (rst) begin
             v_s1 <= 1'b0; prod_s1 <= 24'd0; a_s1 <= 12'd0; mode_s1 <= 2'b00;
         end else begin
-            v_s1    <= in_valid;
-            prod_s1 <= mul_in * twiddle_factor;
-            a_s1    <= is_intt ? mod_half(mod_add(coeff_u, coeff_t)) : coeff_u;
-            mode_s1 <= {is_intt, is_ntt};
+            v_s1    <= v_p;
+            prod_s1 <= mul_in * tw_p;
+            a_s1    <= a_pre;
+            mode_s1 <= mode_p;
         end
     end
 
