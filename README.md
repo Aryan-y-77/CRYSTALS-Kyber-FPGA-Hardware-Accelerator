@@ -1,3 +1,38 @@
+# CRYSTALS-Kyber768 FPGA Accelerator (Round-3) — integrated design
+
+Full Kyber768 KEM (KeyGen / Encaps / Decaps) in hardware, after Xing & Li, TCHES 2021, for the ZedBoard (Zynq-7020).
+The accelerator sits in the PL and is CPU-free. The ARM only loads inputs, writes START, and reads outputs over AXI4-Lite.
+
+**Status:** RTL passes all 100 official Round-3 Kyber768 KATs in simulation (Icarus).
+Still to do: xsim confirmation, Vivado timing and utilization, board bring-up.
+Details, register map, cycle counts and deviations: [`docs/INTERFACE_SPEC.md`](docs/INTERFACE_SPEC.md).
+
+## Layout
+| Path | What |
+|---|---|
+| `golden_py/` | Python golden model (100/100 KATs), macro-instruction programs + ROM generator, vector generator |
+| `rtl/` | Integrated core: `kyber_axi` → `kyber_core` → engine / hash / io units |
+| `Butterfly.v`, `Barret-Reduction/reduc.v` | Team modules used in the core (butterfly latency-fixed in integration) |
+| `tb/` | Integration testbenches (golden-vector and KAT driven) |
+| `host/` | Bare-metal ARM driver (`kyber_keygen/encaps/decaps`) |
+| `vivado/` | OOC synthesis script, ZedBoard block-design build script |
+| `scripts/run_xsim.ps1` | Runs all testbenches in Vivado xsim |
+| `keccak_sampler.v`, `client_io_packer.v`, `Module5_RAM_Controller/` | Team modules kept for reference. Their logic is reused inside `rtl/` (see spec §4) |
+
+## Run the tests
+```
+python golden_py/test_golden.py                    # golden model vs 100 KATs
+python golden_py/gen_vectors.py                    # writes tb/vectors/
+cd tb
+iverilog -g2012 -I ../rtl -o core.vvp ../Barret-Reduction/reduc.v ../Butterfly.v ../rtl/*.v tb_kyber_core.v
+vvp -n core.vvp                                    # -> KYBER CORE: ALL n KATs PASS
+```
+Vivado xsim (Windows): `powershell -ExecutionPolicy Bypass -File scripts\run_xsim.ps1`
+
+Note: the old `butterfly_tb.v` assumes the pre-fix 1-cycle butterfly with PWM modes and will now fail. It is superseded by `tb/tb_butterfly_golden.v`.
+
+---
+
 ## Module 4: Client I/O Packer
 
 ### Overview

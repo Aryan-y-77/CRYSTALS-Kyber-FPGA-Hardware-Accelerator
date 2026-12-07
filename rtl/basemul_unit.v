@@ -1,0 +1,93 @@
+//=============================================================================
+// basemul_unit.v -- Kyber point-wise multiply of one coefficient pair with
+// optional accumulate, Karatsuba form (Xing & Li 2021, Eq. 10/11):
+//   m0 = a0*b0   m1 = a1*b1   m2 = (a0+a1)*(b0+b1)   m3 = m1*zeta
+//   r0 = m0 + m3 (+acc0)      r1 = m2 - m0 - m1 (+acc1)
+// Fully pipelined: one pair per cycle, LATENCY = 5, uses 4 reduc.v instances.
+// Deviation from the paper: the paper time-shares the two butterfly
+// multipliers (PWM0/PWM1); this unit uses its own 4 multipliers so the
+// schedule stays simple. Result is identical.
+//=============================================================================
+`timescale 1ns / 1ps
+module basemul_unit #(
+    parameter TW = 12                    // tag width carried alongside data
+) (
+    input  wire          clk,
+    input  wire          rst,
+    input  wire          in_valid,
+    input  wire [11:0]   a0, a1, b0, b1, zeta, acc0, acc1,
+    input  wire          acc_en,
+    input  wire [TW-1:0] tag_in,
+    output reg           out_valid,
+    output reg  [11:0]   r0, r1,
+    output reg  [TW-1:0] tag_out
+);
+    localparam [11:0] Q = 12'd3329;
+    function [11:0] madd(input [11:0] a, input [11:0] b);
+        reg [12:0] s; begin s = a + b; madd = (s >= Q) ? (s - Q) : s[11:0]; end
+    endfunction
+    function [11:0] msub(input [11:0] a, input [11:0] b);
+        begin msub = (a >= b) ? (a - b) : (a + Q - b); end
+    endfunction
+
+    // ---- stage 0 -> 1 : three products
+    reg [23:0] p0, p1, p2;
+    reg [11:0] z1, c01, c11;
+    reg [TW-1:0] tg1;
+    reg v1;
+    always @(posedge clk) begin
+        p0 <= a0 * b0;
+        p1 <= a1 * b1;
+        p2 <= madd(a0, a1) * madd(b0, b1);
+        z1 <= zeta;
+        c01 <= acc_en ? acc0 : 12'd0;
+        c11 <= acc_en ? acc1 : 12'd0;
+        tg1 <= tag_in;
+        v1  <= rst ? 1'b0 : in_valid;
+    end
+
+    // ---- stage 1 -> 2 : reduce m0, m1, m2 (reduc registers)
+    wire [11:0] m0, m1, m2;
+    reduc u_r0 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p0), .out_valid(), .res(m0), .quo(), .in_ready());
+    reduc u_r1 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p1), .out_valid(), .res(m1), .quo(), .in_ready());
+    reduc u_r2 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p2), .out_valid(), .res(m2), .quo(), .in_ready());
+    reg [11:0] z2, c02, c12;
+    reg [TW-1:0] tg2;
+    reg v2;
+    always @(posedge clk) begin
+        z2 <= z1; c02 <= c01; c12 <= c11; tg2 <= tg1;
+        v2 <= rst ? 1'b0 : v1;
+    end
+
+    // ---- stage 2 -> 3 : m3 product, partial sums
+    reg [23:0] p3;
+    reg [11:0] m0_3, h1_3, c03, c13;
+    reg [TW-1:0] tg3;
+    reg v3;
+    always @(posedge clk) begin
+        p3   <= m1 * z2;
+        m0_3 <= m0;
+        h1_3 <= msub(m2, madd(m0, m1));
+        c03 <= c02; c13 <= c12; tg3 <= tg2;
+        v3 <= rst ? 1'b0 : v2;
+    end
+
+    // ---- stage 3 -> 4 : reduce m3
+    wire [11:0] m3;
+    reduc u_r3 (.clk(clk), .rst(rst), .in_valid(1'b1), .prod(p3), .out_valid(), .res(m3), .quo(), .in_ready());
+    reg [11:0] m0_4, h1_4, c04, c14;
+    reg [TW-1:0] tg4;
+    reg v4;
+    always @(posedge clk) begin
+        m0_4 <= m0_3; h1_4 <= h1_3; c04 <= c03; c14 <= c13; tg4 <= tg3;
+        v4 <= rst ? 1'b0 : v3;
+    end
+
+    // ---- stage 4 -> 5 : final adds + accumulate
+    always @(posedge clk) begin
+        r0 <= madd(madd(m0_4, m3), c04);
+        r1 <= madd(h1_4, c14);
+        tag_out <= tg4;
+        out_valid <= rst ? 1'b0 : v4;
+    end
+endmodule

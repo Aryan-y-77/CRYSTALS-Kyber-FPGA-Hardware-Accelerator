@@ -1,0 +1,14 @@
+# simulator / tool outputs
+sim/
+xsim.dir/
+*.pb
+*.jou
+*.log
+*.wdb
+*.vcd
+*.vvp
+.Xil/
+__pycache__/
+*.pyc
+# Vivado project output
+vivado/build/
