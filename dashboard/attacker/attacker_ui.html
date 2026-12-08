@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>root@attacker: ~</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:#33ff66;font:14px/1.5 "Cascadia Mono",Consolas,monospace;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);z-index:9}
+.top{padding:8px 16px;background:#021a08;border-bottom:1px solid #0b5a22;display:flex;gap:16px;align-items:center}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;margin-right:4px}
+pre{margin:0;white-space:pre-wrap;word-break:break-all}
+main{padding:14px 18px;max-width:1200px}
+.banner{color:#33ff66;text-shadow:0 0 8px #33ff66}
+.dim{color:#1f9a40}.red{color:#ff4d4d;text-shadow:0 0 8px #ff4d4d}.amb{color:#ffc247}.cy{color:#4dd8ff}
+.pk{border:1px solid #0b5a22;margin:12px 0;padding:10px 12px;background:#010d04}
+.pk h3{margin:0 0 6px;font-size:14px}
+button{font:inherit;background:transparent;color:#33ff66;border:1px solid #33ff66;padding:5px 12px;cursor:pointer}
+button:hover{background:#33ff66;color:#000} button:disabled{opacity:.4}
+.log{margin-top:8px}.log div{animation:t .15s}@keyframes t{from{opacity:0}to{opacity:1}}
+.verdict{margin-top:10px;padding:10px;border:1px solid;font-weight:bold;font-size:16px}
+.verdict.ok{border-color:#ff4d4d;color:#ff4d4d;background:#1a0505}.verdict.no{border-color:#4dd8ff;color:#4dd8ff;background:#031418}
+.cursor{display:inline-block;width:8px;height:15px;background:#33ff66;animation:b 1s steps(2) infinite;vertical-align:middle}
+@keyframes b{50%{opacity:0}}
+label{color:#1f9a40;margin-left:auto}
+</style></head><body>
+<div class="top"><span><i class="dot" style="background:#ff5f56"></i><i class="dot" style="background:#ffbd2e"></i><i class="dot" style="background:#27c93f"></i></span>
+<b>root@attacker-laptop:~# </b><span id="st" class="dim">starting…</span><label><input type="checkbox" id="auto"> auto-exploit</label></div>
+<main>
+<pre class="banner">
+  ___  _____ _____  _    ____ _  _______ ____
+ / _ \|_   _|_   _|/ \  / ___| |/ / ____|  _ \
+| |_| | | |   | | / _ \| |   | ' /|  _| | |_) |
+|  _  | | |   | |/ ___ \ |___| . \| |___|  _ <
+|_| |_| |_|   |_/_/   \_\____|_|\_\_____|_| \_\
+  passive network eavesdropper · Shor-capable (simulated) · running locally on this machine</pre>
+<pre class="dim" id="hubline"></pre>
+<pre>[*] listening for traffic<span class="cursor"></span></pre>
+<div id="feed"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),seen=new Set(),short=(h,n=32)=>h.length>2*n?h.slice(0,n)+"…"+h.slice(-n):h;
+function line(c,cls,t){const d=document.createElement("div");d.className=cls||"";d.innerHTML=t;c.appendChild(d);}
+function add(p){
+ if(seen.has(p.id))return;seen.add(p.id);const isR=p.channel==="rsa";
+ const box=document.createElement("div");box.className="pk";
+ box.innerHTML=`<h3><span class="amb">[+] PACKET CAPTURED</span> <span class="dim">${esc(p.t)}</span> · <span class="${isR?"red":"cy"}">${isR?"legacy RSA key transport (toy)":"CRYSTALS-KYBER · "+esc(p.level_name)}</span></h3>`+
+ `<pre class="dim">`+(isR?`N=${p.N}  e=${p.e}\nrsa blocks: [${p.cts.slice(0,10).join(", ")}, …] (${p.cts.length})\nnonce: ${p.nonce}\nbody : ${short(p.body)}`
+   :`pk   : ${short(p.pk,20)} (${p.pk.length/2} B)\nkemct: ${short(p.kem_ct,20)} (${p.kem_ct.length/2} B)\nnonce: ${p.nonce}\nbody : ${short(p.body)}`)+`</pre>`+
+ `<div style="margin-top:8px"><button>./exploit --target ${isR?"rsa --algo shor":"kyber --all"}</button></div><div class="log"></div>`;
+ $("feed").prepend(box);const b=box.querySelector("button"),log=box.querySelector(".log");
+ b.onclick=async()=>{b.disabled=true;log.innerHTML="";line(log,"dim","[*] running locally on this machine…");
+  try{const r=await (await fetch("/api/attack/"+p.id,{method:"POST"})).json();
+   for(const s of r.steps){line(log,r.broken||isR?"":"","<span class='amb'>[&gt;]</span> "+esc(s.title)+"<br><span class='dim'>    "+esc(s.detail)+"</span>");await sleep(380);}
+   log.insertAdjacentHTML("beforeend",r.broken?`<div class="verdict ok">[!!!] TARGET COMPROMISED — plaintext: “${esc(r.plaintext)}”<br><span style="font-weight:normal">factors ${r.factors.join(" × ")} · ${r.seconds}s</span></div>`
+     :`<div class="verdict no">[x] EXPLOIT FAILED — no key, no plaintext. No known efficient classical or quantum attack.</div>`);
+  }catch(e){line(log,"red","error: "+esc(e.message));}b.disabled=false;};
+ if($("auto").checked)b.click();}
+async function tick(){try{const s=await (await fetch("/api/status")).json();
+ $("hubline").textContent=`[*] sniffing hub at ${s.hub} ... ${s.connected?"connected":"NOT reachable: "+(s.last_error||"")}`;
+ $("st").textContent=s.connected?"sniffing":"no link";
+ (await (await fetch("/api/packets")).json()).forEach(add);}catch(e){}}
+setInterval(tick,1000);tick();
+</script></body></html>
