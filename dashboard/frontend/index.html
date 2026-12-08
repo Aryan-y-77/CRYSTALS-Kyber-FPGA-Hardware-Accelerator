@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quantum-Safe Link — Kyber on FPGA</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#0b1220;--card:#131c31;--line:#243152;--fg:#e6ecff;--dim:#8a98bd;--ok:#2ecc71;--bad:#ff5d6c;--acc:#5aa2ff;--fpga:#b57bff}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+  header{display:flex;gap:16px;align-items:center;padding:14px 22px;border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0} .pill{padding:3px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--dim)}
+  .pill.ok{color:var(--ok);border-color:var(--ok)} .pill.fpga{color:var(--fpga);border-color:var(--fpga)}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px 22px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{margin:0 0 10px;font-size:15px;color:var(--acc);letter-spacing:.04em;text-transform:uppercase}
+  .full{grid-column:1/-1} textarea,select,button{font:inherit;border-radius:8px;border:1px solid var(--line);background:#0e1730;color:var(--fg);padding:9px 12px}
+  textarea{width:100%;min-height:70px;resize:vertical} button{background:var(--acc);color:#04101f;border:0;font-weight:600;cursor:pointer}
+  button.sec{background:#1d2a4a;color:var(--fg)} button:disabled{opacity:.5} .row{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .flow{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .node{padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:#0e1730;text-align:center;min-width:120px}
+  .node.fpga{border-color:var(--fpga);color:var(--fpga)} .node.hot{box-shadow:0 0 14px var(--acc)} .node.fpga.hot{box-shadow:0 0 18px var(--fpga)}
+  .arrow{color:var(--dim)} .ev{border-left:3px solid var(--line);padding:6px 10px;margin:6px 0;background:#0e1730;border-radius:0 8px 8px 0;font-size:13px}
+  .ev.ok{border-color:var(--ok)} .ev.bad{border-color:var(--bad)} .ev.fpga{border-color:var(--fpga)}
+  .mono{font-family:Consolas,monospace;color:#9fc1ff;word-break:break-all} .dim{color:var(--dim)}
+  .tag{font-size:11px;padding:1px 7px;border-radius:99px;margin-left:6px;border:1px solid} .tag.ok{color:var(--ok);border-color:var(--ok)} .tag.bad{color:var(--bad);border-color:var(--bad)}
+  #log{max-height:420px;overflow:auto} .msg{padding:10px 12px;margin:8px 0;border-radius:10px;background:#0e1730;border:1px solid var(--line)}
+  .msg.good{border-color:var(--ok)} .msg.fail{border-color:var(--bad)} table{border-collapse:collapse;width:100%} td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+  .hide{display:none}
+  nav{display:flex;gap:6px;padding:10px 22px 0}
+  nav button{background:#1d2a4a;color:var(--fg);border-radius:8px 8px 0 0}
+  nav button.on{background:var(--acc);color:#04101f}
+  .twocol{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px 22px}
+  .step{border-left:3px solid var(--bad);padding:5px 10px;margin:5px 0;background:#0e1730;border-radius:0 8px 8px 0;font-size:13px;animation:fade .4s}
+  .step.safe{border-color:var(--ok)} @keyframes fade{from{opacity:0;transform:translateX(-8px)}to{opacity:1}}
+  .verdict{font-size:20px;font-weight:700;padding:14px;border-radius:10px;text-align:center;margin-top:10px}
+  .verdict.broken{background:#3a1119;color:var(--bad);border:1px solid var(--bad)} .verdict.safe{background:#0f2e1c;color:var(--ok);border:1px solid var(--ok)}
+  .note{font-size:12px;color:var(--dim);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔐 Quantum-Safe Link <span class="dim">· CRYSTALS-Kyber on FPGA</span></h1>
+  <span id="pBackend" class="pill fpga">backend…</span>
+  <span id="pLink" class="pill">link…</span>
+  <span id="pLevel" class="pill">level…</span>
+</header>
+
+<nav><button id="tabDemo" class="on">Live Demo</button><button id="tabAttack">Attack Lab</button></nav>
+<main id="demoTab">
+  <section class="card full">
+    <div class="flow">
+      <div class="node" id="nSender">Laptop A<br><small>Sender</small></div><span class="arrow">➜</span>
+      <div class="node fpga" id="nFpga">ZedBoard FPGA<br><small>KeyGen · Encaps · Decaps</small></div><span class="arrow">➜</span>
+      <div class="node" id="nRecv">Laptop B<br><small>Receiver</small></div>
+    </div>
+  </section>
+
+  <section class="card" id="recvCard">
+    <h2>Receiver (Laptop B)</h2>
+    <div class="row">
+      <select id="level"><option value="2">Kyber512</option><option value="3" selected>Kyber768</option><option value="4">Kyber1024</option></select>
+      <button id="btnKey">1 · Generate key pair on FPGA</button>
+    </div>
+    <div id="keyInfo" class="dim" style="margin-top:8px">No key yet.</div>
+    <h2 style="margin-top:18px">Inbox</h2>
+    <div id="inbox"><span class="dim">Waiting for messages…</span></div>
+  </section>
+
+  <section class="card" id="sendCard">
+    <h2>Sender (Laptop A)</h2>
+    <textarea id="text" placeholder="Type a secret message…">Hello from the post-quantum era!</textarea>
+    <div class="row">
+      <button id="btnSend">2 · Encrypt &amp; send through FPGA</button>
+      <label class="dim"><input type="checkbox" id="tamper"> attacker flips 1 bit in transit</label>
+    </div>
+    <div id="sendInfo" class="dim" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Pipeline &amp; wire view <span class="dim" style="text-transform:none">(live, from the hardware)</span></h2>
+    <div id="log"></div>
+  </section>
+
+  <section class="card full" id="proofCard">
+    <h2>Proof · FPGA vs independent reference</h2>
+    <div class="row" style="margin:0 0 10px"><button class="sec" id="btnTest">Run self-test (random vectors, all security levels)</button></div>
+    <table id="proof"><tr><td class="dim">Not run yet.</td></tr></table>
+  </section>
+</main>
+
+<div id="attackTab" class="hide">
+ <div class="twocol">
+  <section class="card">
+   <h2 style="color:var(--bad)">Legacy channel · toy RSA</h2>
+   <div class="dim">Today's public-key cryptography (RSA/ECC), shrunk to a tiny key so a simulated quantum computer can attack it.</div>
+   <textarea id="lText" style="margin-top:10px">Top secret: exam paper is in locker 42</textarea>
+   <div class="row"><button id="btnLegacy">1 · Send over legacy channel</button></div>
+   <div id="lInfo" class="mono" style="margin-top:8px;font-size:12px"></div>
+   <div class="row"><button id="btnShor" disabled style="background:var(--bad)">2 · Attack with Shor's algorithm</button></div>
+   <div id="shorSteps"></div><div id="lVerdict"></div>
+  </section>
+  <section class="card">
+   <h2 style="color:var(--ok)">Our channel · Kyber on FPGA</h2>
+   <div class="dim">The same message and the same attacker, protected by the Kyber key exchange from the Live Demo tab.</div>
+   <textarea id="kText" style="margin-top:10px">Top secret: exam paper is in locker 42</textarea>
+   <div class="row"><button id="btnKyber">1 · Send over Kyber channel</button></div>
+   <div id="kInfo" class="mono" style="margin-top:8px;font-size:12px"></div>
+   <div class="row"><button id="btnKAttack" disabled style="background:var(--bad)">2 · Attack Kyber</button></div>
+   <div id="kSteps"></div><div id="kVerdict"></div>
+  </section>
+ </div>
+ <div style="padding:0 22px 22px"><section class="card">
+  <h2>The "dimension dial" · lattice attack on LWE (the problem Kyber is built on)</h2>
+  <div class="dim">We build toy LWE puzzles of growing size and attack each with lattice reduction (LLL). Small ones fall; the cost explodes as the size grows toward Kyber's.</div>
+  <div class="row"><button id="btnLwe">Run the dial</button></div>
+  <table id="lwe"></table>
+  <div class="note">Rows marked "not finished" hit a 6-second time limit. That shows cost growth, not impossibility. Kyber's real sizes (below) are far beyond any such budget. Hardness figures: CRYSTALS-Kyber round-3 specification, core-SVP estimates; please verify before presenting.</div>
+ </section>
+ <div class="note" style="margin-top:12px">⚠ Honest framing: the toy RSA is tiny, so classical computers could break it too. The point is the mechanism: Shor's algorithm breaks RSA/ECC at ANY size in polynomial time once a large enough quantum computer exists. For Kyber there is no known efficient quantum attack (that is not a proof of security).</div></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const role = new URLSearchParams(location.search).get("role") || "all";
+if (role === "sender") $("recvCard").classList.add("hide");
+if (role === "receiver") $("sendCard").classList.add("hide");
+
+async function api(path, method="GET", body){
+  const r = await fetch(path,{method,headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  if(!r.ok){ const j = await r.json().catch(()=>({})); throw new Error(j.detail||r.statusText); }
+  return r.json();
+}
+async function refresh(){
+  try{
+    const s = await api("/api/status");
+    $("pBackend").textContent = s.backend;
+    $("pLink").textContent = "link: " + s.link; $("pLink").className = "pill " + (s.link.startsWith("ERROR")?"":"ok");
+    $("pLevel").textContent = s.level_name + " · FPGA @ " + s.fpga_mhz + " MHz";
+  }catch(e){ $("pLink").textContent = "server unreachable"; }
+}
+function pulse(id){ const n=$(id); n.classList.add("hot"); setTimeout(()=>n.classList.remove("hot"),900); }
+const tag = v => v==null ? "" : `<span class="tag ${v?'ok':'bad'}">${v?'✔ matches reference':'✘ MISMATCH vs reference'}</span>`;
+function timing(e){ return e.cycles ? `<span class="dim"> · ${e.cycles} cycles ≈ ${e.fpga_us} µs @FPGA</span>` : ""; }
+function addLog(e){
+  let cls="", html="";
+  if(e.kind==="keygen"){ cls="fpga"; pulse("nFpga"); pulse("nRecv");
+    html=`<b>[${e.t}] Receiver · KeyGen on FPGA</b> ${tag(e.verified)}<br><span class="dim">${e.level} · pk ${e.pk_len} B, sk ${e.sk_len} B · host round-trip ${e.wall_ms} ms</span>${timing(e)}<br>public key <span class="mono">${e.pk}</span>`;}
+  else if(e.kind==="encaps"){ cls="fpga"; pulse("nSender"); pulse("nFpga");
+    html=`<b>[${e.t}] Sender · Encaps on FPGA</b> ${tag(e.verified)}<br><span class="dim">KEM ciphertext ${e.ct_len} B · host round-trip ${e.wall_ms} ms</span>${timing(e)}<br>ct <span class="mono">${e.ct}</span><br>shared secret (first 8 B) <span class="mono">${e.ss}</span>`;}
+  else if(e.kind==="wire"){ pulse("nFpga");
+    html=`<b>[${e.t}] 🌐 On the wire</b> <span class="dim">— ${e.note}</span><br>kem_ct <span class="mono">${e.kem_ct}</span><br>nonce <span class="mono">${e.nonce}</span><br>AES-GCM body <span class="mono">${e.body}</span><br><span class="dim">Plaintext is never visible here.</span>`;}
+  else if(e.kind==="attack"){ cls="bad"; html=`<b>[${e.t}] ☠ ${e.note}</b>`;}
+  else if(e.kind==="decaps"){ cls=e.secrets_match?"fpga":"bad"; pulse("nFpga"); pulse("nRecv");
+    html=`<b>[${e.t}] Receiver · Decaps on FPGA</b> ${tag(e.verified)}<br>shared secret ${e.secrets_match?'<b style="color:var(--ok)">identical to sender\'s</b>':'<b style="color:var(--bad)">DIFFERENT from sender\'s (implicit rejection)</b>'}${timing(e)}<br>ss (first 8 B) <span class="mono">${e.ss}</span>`;}
+  else if(e.kind==="message"){ cls=e.ok?"ok":"bad"; html=`<b>[${e.t}] ${e.ok?'🔓 Decrypted':'🔒 Decryption failed'}</b>${e.ok?'':'<br><span class="dim">'+e.note+'</span>'}`;
+    const m=document.createElement("div"); m.className="msg "+(e.ok?"good":"fail");
+    m.innerHTML = e.ok ? `<span class="dim">${e.t}</span><br>${esc(e.text)}` : `<span class="dim">${e.t}</span><br>🔒 Could not decrypt (tampered or wrong key)`;
+    const inb=$("inbox"); if(inb.querySelector(".dim")&&!inb.querySelector(".msg")) inb.innerHTML=""; inb.prepend(m);}
+  else if(e.kind==="selftest"){ cls="ok"; html=`<b>[${e.t}] Self-test finished</b>`; renderProof(e.rows); }
+  else return;
+  const d=document.createElement("div"); d.className="ev "+cls; d.innerHTML=html; $("log").prepend(d);
+}
+const esc = s => (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function renderProof(rows){
+  $("proof").innerHTML = "<tr><th>Security level</th><th>Vectors passed</th><th>Result</th></tr>" +
+    rows.map(r=>`<tr><td>${r.level}</td><td>${r.passed} / ${r.total}</td><td>${r.passed===r.total?'<span class="tag ok">✔ all match</span>':'<span class="tag bad">✘ failures</span>'}</td></tr>`).join("");
+}
+$("btnKey").onclick = async()=>{ $("btnKey").disabled=true; $("keyInfo").textContent="Running KeyGen on FPGA…";
+  try{ const r=await api("/api/receiver/keygen","POST",{level:+$("level").value}); $("keyInfo").textContent=`Key pair ready (${r.level}), public key ${r.pk_len} bytes published.`; refresh(); }
+  catch(e){ $("keyInfo").textContent="Error: "+e.message; } $("btnKey").disabled=false; };
+$("btnSend").onclick = async()=>{ $("btnSend").disabled=true; $("sendInfo").textContent="Encapsulating on FPGA…";
+  try{ const r=await api("/api/sender/send","POST",{text:$("text").value,tamper:$("tamper").checked}); $("sendInfo").textContent=r.delivered?"Delivered ✔":"Delivered, but receiver could not decrypt ✘"; }
+  catch(e){ $("sendInfo").textContent="Error: "+e.message; } $("btnSend").disabled=false; };
+$("btnTest").onclick = async()=>{ $("btnTest").disabled=true; $("proof").innerHTML="<tr><td class='dim'>Running…</td></tr>"; try{ await api("/api/proof/selftest?n=3","POST"); }catch(e){ $("proof").innerHTML="<tr><td>Error: "+e.message+"</td></tr>"; } $("btnTest").disabled=false; };
+
+// ---------------- tabs & Attack Lab ----------------
+function showTab(t){ $("demoTab").classList.toggle("hide",t!=="demo"); $("attackTab").classList.toggle("hide",t!=="attack");
+  $("tabDemo").classList.toggle("on",t==="demo"); $("tabAttack").classList.toggle("on",t==="attack"); }
+$("tabDemo").onclick=()=>showTab("demo"); $("tabAttack").onclick=()=>showTab("attack");
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+$("btnLegacy").onclick = async()=>{ $("btnLegacy").disabled=true; $("shorSteps").innerHTML=""; $("lVerdict").innerHTML="";
+  try{ const r=await api("/api/legacy/send","POST",{text:$("lText").value}); window.lastLegacy={N:r.N,e:r.e,cts:r.cts,nonce:r.nonce,body:r.body};
+    $("lInfo").innerHTML=`Public key: N=${r.N}, e=${r.e}<br>On the wire (RSA blocks): [${r.rsa_ct_preview.join(", ")}, …]<br>AES-GCM body: ${r.body.slice(0,48)}…<br><span class="dim">Receiver decrypted OK: ${r.delivered?'✔':'✘'}. Attacker sees only the lines above.</span>`;
+    $("btnShor").disabled=false; }catch(e){ $("lInfo").textContent="Error: "+e.message; } $("btnLegacy").disabled=false; };
+$("btnShor").onclick = async()=>{ $("btnShor").disabled=true; $("shorSteps").innerHTML="<div class='dim'>Running simulated quantum computer…</div>"; $("lVerdict").innerHTML="";
+  try{ const r=await api("/api/attack/shor","POST",window.lastLegacy); $("shorSteps").innerHTML="";
+    for(const s of r.steps){ const d=document.createElement("div"); d.className="step"; d.innerHTML=`<b>${esc(s.title)}</b><br><span class="dim">${esc(s.detail)}</span>`; $("shorSteps").appendChild(d); await sleep(450); }
+    $("lVerdict").innerHTML=r.plaintext!==null?`<div class="verdict broken">💥 BROKEN — attacker read: “${esc(r.plaintext)}”<div class="note">Recovered secret ${r.secret.slice(0,16)}… · N = ${r.p} × ${r.q} · ${r.seconds}s</div></div>`:`<div class="verdict">Attack failed</div>`;
+  }catch(e){ $("shorSteps").textContent="Error: "+e.message; } $("btnShor").disabled=false; };
+$("btnKyber").onclick = async()=>{ $("btnKyber").disabled=true; $("kSteps").innerHTML=""; $("kVerdict").innerHTML=""; $("kInfo").textContent="Working on the FPGA…";
+  try{ const s=await api("/api/status"); if(!s.has_key) await api("/api/receiver/keygen","POST",{level:+$("level").value});
+    const r=await api("/api/sender/send","POST",{text:$("kText").value,tamper:false});
+    const wp=(await api("/api/wire/history")).filter(p=>p.channel==="kyber").pop(); window.lastKyber={level:wp.level,pk:wp.pk,kem_ct:wp.kem_ct,nonce:wp.nonce,body:wp.body};
+    $("kInfo").innerHTML=`Message sent through the FPGA key exchange. Receiver decrypted OK: ${r.delivered?'✔':'✘'}.<br><span class="dim">Attacker has recorded the traffic.</span>`; $("btnKAttack").disabled=false;
+  }catch(e){ $("kInfo").textContent="Error: "+e.message; } $("btnKyber").disabled=false; };
+$("btnKAttack").onclick = async()=>{ $("btnKAttack").disabled=true; $("kSteps").innerHTML="<div class='dim'>Attacker working (measuring real guess speed for 1 s)…</div>"; $("kVerdict").innerHTML="";
+  try{ const r=await api("/api/attack/kyber","POST",window.lastKyber); $("kSteps").innerHTML="";
+    const st=[
+      ["Captured from the network",`Public key ${r.captured.public_key_bytes} B, KEM ciphertext ${r.captured.kem_ct_bytes} B, encrypted body ${r.captured.body_bytes} B. Same visibility as the legacy attacker.`],
+      ["Try Shor's algorithm",r.shor],
+      ["Try guessing the AES key",`Measured ${r.guess_rate_per_s.toLocaleString()} guesses/second on this laptop, 0 successes. Expected time to cover the 256-bit key space ≈ 10^${r.guess_years_log10} years.`],
+      ["Try to break the lattice problem",`Needs solving Module-LWE of dimension ${r.core_svp.lwe_dim} (${r.core_svp.name}). Best known attack cost ≈ 2^${r.core_svp.classical} operations classically, 2^${r.core_svp.quantum} with a quantum computer (core-SVP). See the dimension dial below.`],
+      ["Result","No shared secret, no key, no plaintext recovered."]];
+    for(const [t,d] of st){ const e=document.createElement("div"); e.className="step safe"; e.innerHTML=`<b>${esc(t)}</b><br><span class="dim">${esc(d)}</span>`; $("kSteps").appendChild(e); await sleep(450); }
+    $("kVerdict").innerHTML=`<div class="verdict safe">🛡 SAFE — attacker recovered nothing<div class="note">No known efficient classical or quantum attack. (Not a proof of security.)</div></div>`;
+  }catch(e){ $("kSteps").textContent="Error: "+e.message; } $("btnKAttack").disabled=false; };
+$("btnLwe").onclick = async()=>{ $("btnLwe").disabled=true;
+  $("lwe").innerHTML="<tr><th>LWE dimension n</th><th>Lattice size</th><th>Outcome</th><th>Time</th></tr>";
+  for(const n of [2,4,8,12,16,20,24]){ try{ const r=await api("/api/attack/lwe","POST",{n,budget_s:6});
+      $("lwe").insertAdjacentHTML("beforeend",`<tr><td>${n}</td><td>${r.lattice_dim}</td><td>${r.success?'<span class="tag bad">secret recovered</span>':'<span class="tag ok">not finished in 6 s</span>'}</td><td>${r.seconds}s</td></tr>`);
+    }catch(e){ break; } }
+  for(const [nm,d,c,q] of [["Kyber512",512,118,107],["Kyber768",768,183,166],["Kyber1024",1024,256,232]])
+    $("lwe").insertAdjacentHTML("beforeend",`<tr><td><b>${nm}</b></td><td>≈${d}-dim LWE</td><td><span class="tag ok">best known attack ≈ 2^${c} ops (2^${q} quantum)</span></td><td>—</td></tr>`);
+  $("btnLwe").disabled=false; };
+
+function connect(){
+  const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
+  ws.onopen=()=>{ ws.send("hi"); };
+  ws.onmessage=m=>addLog(JSON.parse(m.data));
+  ws.onclose=()=>setTimeout(connect,1500);
+}
+api("/api/history").then(h=>h.forEach(addLog)).catch(()=>{});
+connect(); refresh(); setInterval(refresh,5000);
+</script>
+</body>
+</html>
