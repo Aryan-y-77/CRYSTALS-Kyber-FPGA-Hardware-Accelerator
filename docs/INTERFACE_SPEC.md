@@ -55,16 +55,21 @@ Instruction set: END, HASH, SAMPA, SAMPC, NTT, INTT, BMAC, ADD, SUB, UNPACK, PAC
 
 Register file: 8 × 32 B. KeyGen uses R0 = ρ, R1 = σ, R2 = H(pk). Encaps uses R0 = m, R1 = H(pk), R2 = K̄, R3 = coins, R4 = ρ, R5 = H(c), R6 = K. Decaps uses R0 = m′, R1 = h, R2 = K̄′ (z after CMOV on reject), R3 = r′, R4 = ρ, R5 = H(c), R6 = z, R7 = K.
 
-## 5. Measured results (simulation, 100 MHz)
+## 5. Measured results
+
+**On the ZedBoard** (`host/board_test.c`, Round-3 KAT 0, PL clock 90.909 MHz): **BOARD KAT: PASS**, byte-exact pk, sk, ct, K, plus implicit reject.
 
 | | KeyGen | Encaps | Decaps |
 |---|---|---|---|
-| This design, cycles | 11,400 | 14,192 | 17,745 |
+| Cycles (board = simulation) | 11,565 | 14,402 | 18,060 |
+| Time at 90.9 MHz | 127 µs | 158 µs | 198 µs |
 | Xing & Li Table 3 (k=3), cycles | 6,316 | 7,925 | 10,049 |
 
-Per unit: NTT/INTT 491 cycles, BMAC 203, ADD/SUB 137.
+Per unit (simulation): NTT/INTT 512 cycles, BMAC 206, ADD/SUB about 140.
 
-**Why we are about 1.8× the paper's cycles:** sampling and NTT run one after the other here. The paper overlaps Keccak with the butterflies (its Fig. 9 / Table 2 schedule). Decaps also decodes ŝ from sk because the sk leaves the chip, while the paper keeps ŝ inside. Overlapping SAMPA with BMAC is the main optimisation still open.
+Implementation on XC7Z020-1 (full system with the PS, routed): 11,759 LUT (22%), 4,054 FF (3.8%), 4 BRAM tiles (2.9%), 26 DSP (11.8%). Timing is met at 90.909 MHz (WNS +0.289 ns). The standalone (OOC) accelerator meets 100 MHz with WNS +0.159 ns; in the full system the same path reaches about 97 MHz, so FCLK0 is set to 90.909 MHz. Adding a third stage to `reduc.v` would restore 100 MHz.
+
+**Why we are about 1.8× the paper's cycles:** sampling and NTT run one after the other here, while the paper overlaps Keccak with the butterflies (its Fig. 9 / Table 2 schedule). Decaps also decodes ŝ from sk because the sk leaves the chip, while the paper keeps ŝ inside. The extra pipeline stages added for timing (`reduc` STAGES = 2, registered butterfly and basemul operands) cost about 1.5%. Overlapping SAMPA with BMAC is the main optimisation still open.
 
 ## 6. Deviations from the paper and spec (deliberate)
 
@@ -87,5 +92,7 @@ Per unit: NTT/INTT 491 cycles, BMAC 203, ADD/SUB 137.
 | tb/tb_keccak_sponge.v | Icarus | 48/48 messages, 4 modes |
 | tb/tb_kyber_core.v | Icarus | 100/100 KATs (incl. implicit reject) |
 | tb/tb_kyber_axi.v | Icarus | KAT 0 via AXI4-Lite |
-| all of the above | Vivado xsim | **to run**: `scripts/run_xsim.ps1` |
-| synthesis / timing / board | Vivado | **to run**: `vivado/synth_ooc.tcl`, `vivado/build_zedboard.tcl` |
+| all of the above (5 KATs) | Vivado xsim | pass |
+| OOC implementation | Vivado | 100 MHz met (WNS +0.159 ns) |
+| ZedBoard system | Vivado | 90.909 MHz met (WNS +0.289 ns), block design in `vivado/kyber_bd.tcl` |
+| **host/board_test.c** | **ZedBoard** | **KAT 0 PASS on hardware** |

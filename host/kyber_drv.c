@@ -44,7 +44,7 @@ static uint32_t run(uint32_t op)
 int kyber_hw_present(void) { return Xil_In32(KYBER_BASE + R_VERSION) == 0x4B590301u; }
 uint32_t kyber_last_cycles(void) { return Xil_In32(KYBER_BASE + R_CYCLES); }
 
-void kyber_keygen(const uint8_t d[32], const uint8_t z[32], uint8_t *pk, uint8_t *sk)
+void kyber_keygen(const uint8_t *d, const uint8_t *z, uint8_t *pk, uint8_t *sk)
 {
     put_bytes(W_SEED_D, d, 32);
     put_bytes(W_SEED_Z, z, 32);
@@ -53,7 +53,7 @@ void kyber_keygen(const uint8_t d[32], const uint8_t z[32], uint8_t *pk, uint8_t
     get_bytes(W_SK, sk, KYBER_SK_BYTES);
 }
 
-void kyber_encaps(const uint8_t *pk, const uint8_t m0[32], uint8_t *ct, uint8_t *ss)
+void kyber_encaps(const uint8_t *pk, const uint8_t *m0, uint8_t *ct, uint8_t *ss)
 {
     put_bytes(W_PK, pk, KYBER_PK_BYTES);
     put_bytes(W_SEED_M, m0, 32);
